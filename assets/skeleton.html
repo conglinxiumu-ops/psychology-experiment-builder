@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  PSYCHOLOGY EXPERIMENT SKELETON
+  ============================================================
+  单文件实验任务骨架。复制此文件作为新任务的起点。
+
+  做的事：
+    - 5 个 page 切换系统（welcome / instructions / task / break / results）
+    - 顶部 HUD（含进度条）
+    - 被试编号录入与校验
+    - CSV 导出（含 BOM、文件名规范、被试 ID 嵌入）
+    - Web Audio 静音开关（含 M 键快捷键）
+    - 双层响应式断点（≤960px / ≤640px）
+
+  需要替换的：
+    - 所有 // TODO(paradigm): 标记
+    - HERO_TITLE / TASK_NAME 等占位
+    - CONFIG 对象里的实验参数
+    - 主任务页的 stage 内容
+    - results 页的统计图
+  ============================================================
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>TASK_NAME · 心理学实验</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<!-- TODO(paradigm): 根据视觉风格选择字体 -->
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400..700;1,400..700&family=Manrope:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  /* ========================================================
+     :root —— 视觉风格集中在这里
+     选 references/visual-design.md 里的 7 个预制配色之一
+     ======================================================== */
+  :root {
+    --bg:        #EDE6D6;
+    --paper:     #F7F2E5;
+    --ink:       #1A1814;
+    --ink-soft:  #4A453C;
+    --ink-faint: #8B8472;
+    --accent:    #D8483A;
+    --success:   #4A8B5C;
+
+    --font-display: 'Fraunces', 'Noto Serif SC', serif;
+    --font-body:    'Manrope', 'Noto Sans SC', system-ui, sans-serif;
+    --font-mono:    'JetBrains Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  *:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+  html, body {
+    width: 100%; min-height: 100vh; overflow-x: hidden;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font-body); line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* —— 页面切换 —— */
+  .page {
+    display: none; width: 100%; min-height: 100vh;
+    animation: pageIn 0.5s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .page.active { display: block; }
+  @keyframes pageIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* —— 角标 —— */
+  .corner-mark {
+    position: fixed; top: 24px; left: 28px;
+    font-family: var(--font-mono); font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--ink-soft); z-index: 50; user-select: none;
+  }
+  .corner-mark-right {
+    position: fixed; top: 24px; right: 28px;
+    display: flex; align-items: center; gap: 14px;
+    font-family: var(--font-mono); font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--ink-soft); z-index: 50;
+  }
+
+  /* —— 静音开关 —— */
+  .sound-toggle {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 10px; background: transparent;
+    border: 1px solid var(--ink); color: var(--ink);
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: 0.2em; cursor: pointer;
+    transition: background 0.15s, color 0.15s, opacity 0.2s;
+  }
+  .sound-toggle:hover { background: var(--ink); color: var(--paper); }
+  .sound-toggle.muted { opacity: 0.55; }
+  .sound-wave {
+    display: inline-flex; align-items: center; gap: 2px;
+    width: 14px; height: 12px; justify-content: center;
+  }
+  .sound-wave span {
+    display: block; width: 2px; background: currentColor;
+    border-radius: 1px; animation: wave 1.2s ease-in-out infinite;
+  }
+  .sound-wave span:nth-child(1) { height: 4px; }
+  .sound-wave span:nth-child(2) { height: 9px; animation-delay: 0.2s; }
+  .sound-wave span:nth-child(3) { height: 6px; animation-delay: 0.4s; }
+  @keyframes wave { 0%,100% { transform: scaleY(0.5); } 50% { transform: scaleY(1.0); } }
+  .sound-toggle.muted .sound-wave span { animation: none !important; height: 5px !important; opacity: 0.6; }
+
+  /* —— 通用按钮 —— */
+  .btn {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 16px 28px; background: var(--ink); color: var(--paper);
+    font-family: var(--font-mono); font-size: 12px;
+    letter-spacing: 0.25em; text-transform: uppercase;
+    border: 1px solid var(--ink); cursor: pointer;
+    transition: transform 0.15s, background 0.2s;
+  }
+  .btn:hover { background: var(--accent); border-color: var(--accent); transform: translate(-2px,-2px); }
+  .btn:active { transform: translate(0,0); }
+  .btn-arrow::after { content: '→'; font-family: var(--font-display); font-size: 16px; }
+
+  /* —— 欢迎页 —— */
+  .welcome-wrap { max-width: 1100px; margin: 0 auto; padding: 80px 60px; }
+  .hero-title {
+    font-family: var(--font-display); font-weight: 300;
+    font-size: clamp(64px, 10vw, 140px); line-height: 0.95;
+    letter-spacing: -0.04em;
+  }
+  .hero-title em { font-style: italic; color: var(--accent); }
+
+  .welcome-form {
+    background: var(--paper); padding: 32px;
+    border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--ink);
+    margin-top: 40px; max-width: 480px;
+  }
+  .form-eyebrow { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.3em; color: var(--ink-faint); margin-bottom: 8px; }
+  .field-label { display: block; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 8px; }
+  .field-input {
+    width: 100%; padding: 14px 16px; background: transparent;
+    border: none; border-bottom: 2px solid var(--ink);
+    font-family: var(--font-mono); font-size: 16px;       /* ≥16px 防 iOS 缩放 */
+    color: var(--ink); letter-spacing: 0.05em;
+  }
+  .field-input:focus { outline: none; border-bottom-color: var(--accent); }
+  .field-error { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-top: 8px; min-height: 16px; }
+
+  /* —— 任务页 HUD —— */
+  #task-page.active {
+    display: grid; grid-template-rows: auto 1fr auto;
+    height: 100vh; height: 100dvh;          /* iOS 修复 */
+    max-height: 100vh; max-height: 100dvh;
+    overflow: hidden;
+  }
+  .task-hud {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--ink); background: var(--paper);
+  }
+  .hud-cell {
+    padding: 18px 22px; border-right: 1px solid var(--ink);
+    position: relative;
+  }
+  .hud-cell:last-child { border-right: none; }
+  .hud-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.3em; color: var(--ink-faint); margin-bottom: 6px; text-transform: uppercase; }
+  .hud-value { font-family: var(--font-display); font-size: 28px; line-height: 1; letter-spacing: -0.02em; }
+  .hud-progress { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--ink); transition: width 0.4s; }
+
+  /* —— 任务舞台（占位）—— */
+  .task-stage {
+    position: relative; display: flex;
+    align-items: center; justify-content: center;
+    overflow: hidden; padding: 40px;
+  }
+  .mobile-stats { display: none; }    /* 默认隐藏，仅手机端显示 */
+
+  /* —— 操作区 —— */
+  .task-actions {
+    background: var(--paper); border-top: 1px solid var(--ink);
+    padding: 20px 32px; display: flex; gap: 16px; justify-content: center;
+  }
+  .action-btn {
+    padding: 18px 32px; font-family: var(--font-display); font-size: 20px;
+    border: 2px solid var(--ink); cursor: pointer;
+    background: var(--ink); color: var(--paper);
+    box-shadow: 6px 6px 0 var(--accent);
+    transition: transform 0.12s, box-shadow 0.2s;
+  }
+  .action-btn:hover { transform: translate(-3px,-3px); box-shadow: 9px 9px 0 var(--accent); }
+  .action-btn:active { transform: translate(2px,2px); box-shadow: 4px 4px 0 var(--accent); }
+  .action-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* —— 中场 / 结果页 —— */
+  .break-wrap, .results-wrap { max-width: 1100px; margin: 0 auto; padding: 80px 60px; }
+  .results-title { font-family: var(--font-display); font-style: italic; font-weight: 300; font-size: clamp(56px, 8vw, 110px); line-height: 1; letter-spacing: -0.03em; margin: 30px 0 12px; }
+
+  /* =========================================================
+     RESPONSIVE —— 详见 references/responsive.md
+     ========================================================= */
+  @media (max-width: 960px) {
+    .welcome-wrap, .break-wrap, .results-wrap { padding: 60px 28px; }
+    .task-hud { grid-template-columns: repeat(2, 1fr); }
+    .hud-cell { border-bottom: 1px solid var(--ink); }
+  }
+  @media (max-width: 640px) {
+    .corner-mark { top: 12px; left: 14px; font-size: 9px; }
+    .corner-mark-right { top: 12px; right: 14px; gap: 0; }
+    .corner-mark-right > span:first-child { display: none; }
+    .sound-toggle { padding: 4px 8px; font-size: 9px; }
+
+    .welcome-wrap, .break-wrap, .results-wrap { padding: 48px 18px 36px; }
+    .hero-title { font-size: 52px !important; }
+    .welcome-form { padding: 22px 18px; box-shadow: 4px 4px 0 var(--ink); }
+
+    .task-hud { grid-template-columns: 1fr 1fr; }
+    .hud-cell:nth-child(1) { display: none; }       /* 隐藏被试编号格 */
+    .hud-cell { padding: 10px 12px; }
+    .hud-value { font-size: 22px; }
+    .hud-label { font-size: 8.5px; }
+
+    .task-stage { padding: 16px; }
+    .mobile-stats {
+      display: flex; justify-content: space-around; width: 100%;
+      padding: 10px 14px; background: var(--paper);
+      border: 1px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    .task-actions { padding: 12px 14px; gap: 10px; }
+    .action-btn { padding: 16px 12px; font-size: 16px; box-shadow: 4px 4px 0 var(--accent); flex: 1; }
+    .action-btn:hover { transform: none; box-shadow: 4px 4px 0 var(--accent); }
+    .action-btn:active { transform: translate(2px,2px); box-shadow: 2px 2px 0 var(--accent); }
+
+    .results-title { font-size: 52px !important; }
+  }
+  ::selection { background: var(--accent); color: var(--paper); }
+</style>
+</head>
+<body>
+
+<!-- 角标 -->
+<div class="corner-mark">TASK · 2026</div>
+<div class="corner-mark-right">
+  <span>EXPERIMENTAL PSYCHOLOGY</span>
+  <button class="sound-toggle" id="soundToggle" type="button" aria-label="切换音效" title="切换音效（M 键）">
+    <span class="sound-wave"><span></span><span></span><span></span></span>
+    <span class="sound-state">ON</span>
+  </button>
+</div>
+
+
+<!-- ============ 页面 1 · WELCOME ============ -->
+<section class="page active" id="welcome-page">
+  <div class="welcome-wrap">
+    <!-- TODO(paradigm): 替换标题 -->
+    <h1 class="hero-title">Task Name<br/><em>Subtitle</em>.</h1>
+    <p style="margin-top:24px; max-width:560px; color:var(--ink-soft); line-height:1.7;">
+      <!-- TODO(paradigm): 一段话介绍任务（被试视角，避免学术术语） -->
+      在这个任务中，您将...
+    </p>
+
+    <div class="welcome-form">
+      <div class="form-eyebrow">PARTICIPANT REGISTRATION</div>
+      <h2 style="font-family:var(--font-display); font-size:28px; margin-bottom:20px;">请输入被试编号</h2>
+      <label class="field-label" for="participantInput">Participant ID</label>
+      <input type="text" id="participantInput" class="field-input" placeholder="例如 P001" maxlength="40" autocomplete="off" spellcheck="false" />
+      <div class="field-error" id="idError"></div>
+      <button class="btn btn-arrow" id="toInstructionsBtn" style="margin-top:24px; width:100%;">
+        Begin · 继续
+      </button>
+    </div>
+  </div>
+</section>
+
+
+<!-- ============ 页面 2 · INSTRUCTIONS ============ -->
+<section class="page" id="instructions-page">
+  <div class="welcome-wrap">
+    <h1 class="hero-title" style="font-style:italic;">How it works.</h1>
+    <p style="margin: 24px 0 40px; color: var(--ink-soft);">实验任务说明</p>
+
+    <!-- TODO(paradigm): 用 3 张卡片说明 3 个关键步骤 -->
+    <div style="line-height:1.8; max-width:680px; color:var(--ink-soft);">
+      <p>1. ...</p>
+      <p>2. ...</p>
+      <p>3. ...</p>
+    </div>
+
+    <div style="margin-top:60px; display:flex; justify-content:flex-end;">
+      <button class="btn btn-arrow" id="toTaskBtn">Start Experiment</button>
+    </div>
+  </div>
+</section>
+
+
+<!-- ============ 页面 3 · TASK ============ -->
+<section class="page" id="task-page">
+  <div class="task-hud">
+    <div class="hud-cell">
+      <div class="hud-label">Participant</div>
+      <div class="hud-value" id="hudPid" style="font-size:14px;">—</div>
+    </div>
+    <div class="hud-cell">
+      <div class="hud-label">Trial</div>
+      <div class="hud-value"><span id="hudTrial">1</span><span style="color:var(--ink-faint);"> / <span id="hudTotal">0</span></span></div>
+      <div class="hud-progress" id="hudProgress" style="width:0%"></div>
+    </div>
+    <div class="hud-cell">
+      <div class="hud-label">Block</div>
+      <div class="hud-value"><span id="hudBlock">1</span></div>
+    </div>
+    <div class="hud-cell">
+      <!-- TODO(paradigm): 改成具体范式的指标，比如 BART 的 Balance、Stroop 的 Score -->
+      <div class="hud-label">Score</div>
+      <div class="hud-value" id="hudScore">0</div>
+    </div>
+  </div>
+
+  <div class="task-stage" id="taskStage">
+    <!-- 手机端专用统计条（默认隐藏） -->
+    <div class="mobile-stats" aria-hidden="true">
+      <!-- TODO(paradigm): 把侧栏的 1-2 个关键指标在手机端用这条展示 -->
+    </div>
+
+    <!-- TODO(paradigm): 主刺激 / 主交互区域 -->
+    <div id="stimulusArea" style="text-align:center;">
+      <div style="color:var(--ink-faint); font-family:var(--font-mono); font-size:14px;">
+        ← TODO: paradigm-specific stimulus →
+      </div>
+    </div>
+  </div>
+
+  <div class="task-actions">
+    <!-- TODO(paradigm): 替换为该范式的反应按钮（数量、文字） -->
+    <button class="action-btn" id="actionA">Response A</button>
+    <button class="action-btn" id="actionB">Response B</button>
+  </div>
+</section>
+
+
+<!-- ============ Block Break ============ -->
+<section class="page" id="break-page">
+  <div class="break-wrap" style="text-align:center; padding-top:120px;">
+    <div style="font-family:var(--font-mono); font-size:11px; letter-spacing:0.3em; color:var(--ink-soft);">— HALFTIME · 中场休息 —</div>
+    <h2 class="results-title">Take a breath.</h2>
+    <p style="max-width:480px; margin:30px auto 40px; color:var(--ink-soft); line-height:1.7;">您已完成第一阶段。准备好后，请继续。</p>
+    <button class="btn btn-arrow" id="toBlock2Btn">Continue · 继续</button>
+  </div>
+</section>
+
+
+<!-- ============ 页面 4 · RESULTS ============ -->
+<section class="page" id="results-page">
+  <div class="results-wrap">
+    <h1 class="results-title">Well done.</h1>
+    <p style="color:var(--ink-soft);">实验结束 · 数据汇总</p>
+
+    <!-- TODO(paradigm): 总览面板 + 关键统计 + 图表 -->
+    <div style="margin-top:40px; padding:32px; background:var(--ink); color:var(--paper);">
+      <div style="font-family:var(--font-mono); font-size:11px; letter-spacing:0.3em; color:rgba(247,242,229,0.6); margin-bottom:12px;">FINAL SCORE</div>
+      <div style="font-family:var(--font-display); font-size:96px; line-height:1; font-style:italic; color:var(--accent);" id="finalScore">0</div>
+    </div>
+
+    <div style="margin-top:60px; display:flex; gap:16px; justify-content:flex-end;">
+      <button class="btn" id="restartBtn" style="background:transparent; color:var(--ink);">Restart</button>
+      <button class="btn btn-arrow" id="exportBtn">Export Data · 导出 CSV</button>
+    </div>
+  </div>
+</section>
+
+
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================
+     CONFIG —— 所有可调实验参数
+     ===================================================== */
+  const CONFIG = {
+    // TODO(paradigm): 替换为该范式的参数（参考 references/paradigms.md）
+    TOTAL_TRIALS:       30,
+    TRIALS_PER_BLOCK:   15,
+    OUTCOME_DELAY_MS:   1500,
+  };
+
+  /* =====================================================
+     STATE
+     ===================================================== */
+  const state = {
+    participantId: '',
+    currentIdx: 0,
+    block: 1,
+    score: 0,
+    trials: [],            // 主表数据
+    events: [],            // 原子事件（可选）
+    expStartTs: 0,
+    trialStartTs: 0,
+    locked: false,
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+
+  function showPage(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo(0, 0);
+  }
+
+  /* =====================================================
+     AUDIO
+     ===================================================== */
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch (e) { return null; }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function makeNoise(duration, decay) {
+    const n = Math.floor(audioCtx.sampleRate * duration);
+    const buf = audioCtx.createBuffer(1, n, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    const tau = audioCtx.sampleRate * decay;
+    for (let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * Math.exp(-i/tau);
+    return buf;
+  }
+
+  // TODO(paradigm): 从 references/web-audio.md 选合适的配方
+  function playFeedback() {
+    if (!soundEnabled) return;
+    const ctx = ensureAudio(); if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); osc.type = 'sine';
+    osc.frequency.value = 880;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.16);
+  }
+
+  function setSoundEnabled(on) {
+    soundEnabled = on;
+    const btn = $('#soundToggle');
+    btn.classList.toggle('muted', !on);
+    btn.querySelector('.sound-state').textContent = on ? 'ON' : 'OFF';
+    if (on) ensureAudio();
+  }
+  $('#soundToggle').addEventListener('click', () => setSoundEnabled(!soundEnabled));
+
+  /* =====================================================
+     RANDOMIZATION (Fisher-Yates)
+     ===================================================== */
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  /* =====================================================
+     PAGE 1 → 2
+     ===================================================== */
+  $('#toInstructionsBtn').addEventListener('click', () => {
+    const v = $('#participantInput').value.trim();
+    const errEl = $('#idError');
+    if (!v) { errEl.textContent = '请输入被试编号'; $('#participantInput').focus(); return; }
+    if (v.length > 40) { errEl.textContent = '编号过长（最多 40 字符）'; return; }
+    errEl.textContent = '';
+    state.participantId = v;
+    showPage('instructions-page');
+  });
+  $('#participantInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') $('#toInstructionsBtn').click();
+  });
+
+  /* =====================================================
+     PAGE 2 → 3 (start task)
+     ===================================================== */
+  $('#toTaskBtn').addEventListener('click', () => {
+    // TODO(paradigm): 在这里生成完整试次序列（用 shuffle）
+    state.currentIdx = 0;
+    state.block = 1;
+    state.score = 0;
+    state.trials = [];
+    state.events = [];
+    state.expStartTs = Date.now();
+    $('#hudPid').textContent = state.participantId;
+    $('#hudTotal').textContent = CONFIG.TOTAL_TRIALS;
+    showPage('task-page');
+    setupTrial();
+  });
+
+  /* =====================================================
+     TRIAL LIFECYCLE
+     ===================================================== */
+  function setupTrial() {
+    state.trialStartTs = Date.now();
+    state.locked = false;
+
+    $('#hudTrial').textContent = state.currentIdx + 1;
+    $('#hudBlock').textContent = state.block;
+    $('#hudScore').textContent = state.score;
+    $('#hudProgress').style.width = (state.currentIdx / CONFIG.TOTAL_TRIALS * 100) + '%';
+
+    // TODO(paradigm): 呈现该试次的刺激；启用反应按钮
+    $('#actionA').disabled = false;
+    $('#actionB').disabled = false;
+  }
+
+  function recordTrial(response, correct) {
+    if (state.locked) return;
+    state.locked = true;
+
+    // TODO(paradigm): 完整字段见 references/data-export.md
+    state.trials.push({
+      trial: state.currentIdx + 1,
+      block: state.block,
+      response: response,
+      correct: correct ? 1 : 0,
+      rtMs: Date.now() - state.trialStartTs,
+      rtMsSinceStart: Date.now() - state.expStartTs,
+      trialDurationMs: Date.now() - state.trialStartTs,
+    });
+
+    // TODO(paradigm): 计算 score 增量
+    if (correct) state.score++;
+
+    playFeedback();
+    $('#actionA').disabled = true;
+    $('#actionB').disabled = true;
+
+    setTimeout(nextTrial, CONFIG.OUTCOME_DELAY_MS);
+  }
+
+  function nextTrial() {
+    state.currentIdx++;
+    if (state.currentIdx >= CONFIG.TOTAL_TRIALS) {
+      finishExperiment();
+      return;
+    }
+    if (state.currentIdx === CONFIG.TRIALS_PER_BLOCK) {
+      showPage('break-page');
+      return;
+    }
+    setupTrial();
+  }
+
+  $('#actionA').addEventListener('click', () => recordTrial('A', true));   // TODO(paradigm)
+  $('#actionB').addEventListener('click', () => recordTrial('B', false));  // TODO(paradigm)
+
+  $('#toBlock2Btn').addEventListener('click', () => {
+    state.block = 2;
+    showPage('task-page');
+    setupTrial();
+  });
+
+  /* =====================================================
+     KEYBOARD
+     ===================================================== */
+  document.addEventListener('keydown', (e) => {
+    // M 键：任何页面都可切换音效
+    if (e.key && e.key.toLowerCase() === 'm' && !e.target.matches('input,textarea')) {
+      e.preventDefault();
+      setSoundEnabled(!soundEnabled);
+      return;
+    }
+    if (!document.getElementById('task-page').classList.contains('active')) return;
+    if (state.locked) return;
+    // TODO(paradigm): 把按键映射到 actionA / actionB
+  });
+
+  /* =====================================================
+     RESULTS
+     ===================================================== */
+  function finishExperiment() {
+    showPage('results-page');
+    $('#finalScore').textContent = state.score;
+    // TODO(paradigm): 调用 renderCharts() 等
+  }
+
+  /* =====================================================
+     CSV EXPORT —— 详见 references/data-export.md
+     ===================================================== */
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function nowStamp() {
+    const d = new Date();
+    return d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate())
+      + '_' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+  function sanitizeForFilename(s) {
+    return String(s).replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 32) || 'anon';
+  }
+  function escapeCSV(v) {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    if (/[,"\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  $('#exportBtn').addEventListener('click', () => {
+    const rows = [];
+
+    // TODO(paradigm): 主表字段
+    rows.push(['participant_id','trial','block','response','correct','rt_ms','rt_ms_since_start','trial_duration_ms']);
+    state.trials.forEach(t => {
+      rows.push([
+        state.participantId, t.trial, t.block, t.response, t.correct,
+        t.rtMs, t.rtMsSinceStart, t.trialDurationMs
+      ]);
+    });
+
+    // 汇总区
+    rows.push([]);
+    rows.push(['# OVERALL · 总体']);
+    rows.push(['final_score', state.score]);
+    rows.push(['total_trials', state.trials.length]);
+    rows.push(['experiment_start_iso', new Date(state.expStartTs).toISOString()]);
+    rows.push(['experiment_end_iso',   new Date().toISOString()]);
+
+    const csv = rows.map(r => r.map(escapeCSV).join(',')).join('\r\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    // TODO(paradigm): 替换 TASKNAME
+    a.download = 'TASKNAME_' + sanitizeForFilename(state.participantId) + '_' + nowStamp() + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+  });
+
+  $('#restartBtn').addEventListener('click', () => {
+    if (!confirm('确定要重新开始？数据将被清空（请先导出 CSV）。')) return;
+    // 完整重置
+    state.participantId = '';
+    state.currentIdx = 0; state.block = 1; state.score = 0;
+    state.trials = []; state.events = [];
+    $('#participantInput').value = '';
+    showPage('welcome-page');
+  });
+
+  /* =====================================================
+     INIT
+     ===================================================== */
+  // 浏览器自动播放策略：在用户首次手势后才能初始化 AudioContext
+  const primeAudio = () => { if (soundEnabled) ensureAudio(); };
+  document.addEventListener('click', primeAudio, { once: false });
+  document.addEventListener('keydown', primeAudio, { once: false });
+
+  setTimeout(() => $('#participantInput').focus(), 200);
+})();
+</script>
+</body>
+</html>
